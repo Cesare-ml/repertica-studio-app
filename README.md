@@ -19,4 +19,3 @@ Il codice del nuovo Studio Online consultato durante lo sviluppo non risulta anc
 L'app carica `https://studio.repertica.com` direttamente, mantenendo le chiamate e la sessione nello stesso dominio del servizio. Non contiene credenziali, non sostituisce le autorizzazioni del server e non sincronizza SQLite dal desktop. È necessaria una connessione; l'assenza di rete non consente modifiche differite. Accesso, isolamento degli account, salvataggi e disponibilità delle funzioni restano responsabilità del servizio online.
 
 Prima di distribuire l'app servono il collaudo con un account di prova e dispositivi reali, la verifica delle capacità del servizio e della sua interfaccia mobile, oltre alle normali verifiche di firma e pubblicazione per ogni piattaforma.
-

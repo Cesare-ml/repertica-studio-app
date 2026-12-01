@@ -1,0 +1,13 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'com.repertica.studio'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'com.repertica.studio'
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName '0.1.0'
+    }
+}
