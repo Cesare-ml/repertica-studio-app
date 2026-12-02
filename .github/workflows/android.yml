@@ -21,7 +21,9 @@ jobs:
         working-directory: android
         run: |
           chmod +x ./gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug testDebugUnitTest
+      - name: Test WebView export handler
+        run: node --test android/tests/blob-download.test.mjs
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:

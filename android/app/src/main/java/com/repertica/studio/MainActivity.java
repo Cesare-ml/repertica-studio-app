@@ -12,6 +12,7 @@ import android.provider.MediaStore;
 import android.view.Gravity;
 import android.view.View;
 import android.webkit.CookieManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.DownloadListener;
 import android.webkit.URLUtil;
 import android.webkit.ValueCallback;
@@ -32,6 +33,9 @@ import java.io.ByteArrayInputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.io.File;
+import java.io.ByteArrayOutputStream;
+import java.security.SecureRandom;
+import org.json.JSONObject;
 
 /** Online client: the service, not the application, owns the user's archive. */
 public final class MainActivity extends Activity {
@@ -43,12 +47,17 @@ public final class MainActivity extends Activity {
     private View errorPanel;
     private ProgressBar progress;
     private ValueCallback<Uri[]> fileCallback;
-    private String pendingDownload;
+    private volatile String pendingDownload;
     private Uri pendingCapture;
+    private volatile File pendingBlob;
+    private volatile boolean blobPickerPending;
+    private boolean blobTransferPending;
+    private BlobDownloadBridge blobBridge;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         cleanCaptures();
+        cleanOldDownloads();
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.rgb(250, 249, 246));
@@ -80,6 +89,9 @@ public final class MainActivity extends Activity {
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
 
+        blobBridge = new BlobDownloadBridge();
+        web.addJavascriptInterface(blobBridge, "ReperticaDownload");
+
         web.setWebViewClient(new WebViewClient() {
             @Override public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 // This also rejects main-frame POST navigations, which do not always call shouldOverrideUrlLoading.
@@ -96,8 +108,14 @@ public final class MainActivity extends Activity {
                 return true;
             }
             @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) {
+                blobBridge.invalidate();
                 if (isService(Uri.parse(url))) errorPanel.setVisibility(View.GONE);
                 else { view.stopLoading(); errorPanel.setVisibility(View.VISIBLE); }
+            }
+            @Override public void onPageFinished(WebView view, String url) {
+                if (isService(Uri.parse(url)) && isService(Uri.parse(view.getUrl() == null ? "" : view.getUrl()))) {
+                    installBlobHandler(view);
+                }
             }
             @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 if (request.isForMainFrame()) errorPanel.setVisibility(View.VISIBLE);
@@ -148,13 +166,12 @@ public final class MainActivity extends Activity {
             }
         });
         web.setDownloadListener((url, userAgent, contentDisposition, mimeType, contentLength) -> {
-            if (pendingDownload != null) { message("Completa prima il download in corso."); return; }
             Uri uri = Uri.parse(url);
             if (!isService(uri)) {
                 message("Il download è consentito solo da studio.repertica.com.");
                 return;
             }
-            pendingDownload = url;
+            if (!blobBridge.reserveHttpDownload(url)) { message("Completa prima il download in corso."); return; }
             String filename = URLUtil.guessFileName(url, contentDisposition, mimeType).replaceAll("[\\\\/\\p{Cntrl}]", "_");
             Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                 .setType(mimeType == null || mimeType.isEmpty() ? "application/octet-stream" : mimeType)
@@ -162,7 +179,111 @@ public final class MainActivity extends Activity {
             try { startActivityForResult(intent, SAVE_FILE); }
             catch (ActivityNotFoundException e) { pendingDownload = null; message("Nessuna app disponibile per salvare il file."); }
         });
-        web.loadUrl(HOME);
+        if (state == null || web.restoreState(state) == null) web.loadUrl(HOME);
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        if (web != null) web.saveState(state);
+    }
+
+    private void installBlobHandler(WebView view) {
+        try (InputStream input = getAssets().open("blob-download.js"); ByteArrayOutputStream buffer = new ByteArrayOutputStream()) {
+            byte[] chunk = new byte[4096];
+            for (int count; (count = input.read(chunk)) != -1;) buffer.write(chunk, 0, count);
+            byte[] random = new byte[32];
+            new SecureRandom().nextBytes(random);
+            String key = android.util.Base64.encodeToString(random, android.util.Base64.NO_WRAP);
+            blobBridge.activate(key);
+            String script = buffer.toString("UTF-8").replace("__CAPABILITY__", JSONObject.quote(key));
+            view.evaluateJavascript(script, null);
+        } catch (Exception e) {
+            blobBridge.invalidate();
+        }
+    }
+
+    /** The interface is visible to frames, so every operation requires a random capability
+     * delivered only to the top-level first-party page, and is invalidated on navigation. */
+    public final class BlobDownloadBridge {
+        private final BlobTransfer transfer = new BlobTransfer(getCacheDir());
+        private String filename;
+        private String mime;
+        synchronized void activate(String key) { transfer.activate(key); }
+        synchronized void invalidate() { transfer.invalidate(); blobTransferPending = false; }
+        synchronized boolean reserveHttpDownload(String url) {
+            if (pendingDownload != null || blobPickerPending || blobTransferPending) return false;
+            pendingDownload = url;
+            return true;
+        }
+
+        @JavascriptInterface public synchronized boolean begin(String key, String name, String contentType, long length) {
+            if (blobPickerPending || blobTransferPending || pendingDownload != null || !transfer.begin(key, length)) return false;
+            blobTransferPending = true;
+            filename = safeFilename(name);
+            mime = safeMime(contentType);
+            return true;
+        }
+        @JavascriptInterface public synchronized boolean append(String key, String content) {
+            return transfer.append(key, content);
+        }
+        @JavascriptInterface public synchronized boolean finish(String key) {
+            File result = transfer.finish(key);
+            if (result == null) { blobTransferPending = false; return false; }
+            pendingBlob = result;
+            blobPickerPending = true;
+            blobTransferPending = false;
+            String chosenName = filename;
+            String chosenMime = mime;
+            runOnUiThread(() -> startBlobSave(chosenName, chosenMime));
+            return true;
+        }
+        @JavascriptInterface public synchronized void cancel(String key) {
+            if (!transfer.isAuthorized(key)) return;
+            transfer.cancel(key);
+            blobTransferPending = false;
+            runOnUiThread(() -> message("Esportazione non riuscita. Riprova."));
+        }
+        @JavascriptInterface public synchronized void reportFailure(String key) {
+            if (transfer.isAuthorized(key)) runOnUiThread(() -> message("Esportazione non riuscita o file troppo grande."));
+        }
+        @JavascriptInterface public synchronized void print(String key) {
+            if (!transfer.isAuthorized(key)) return;
+            runOnUiThread(() -> {
+                if (!transfer.isAuthorized(key) || web == null || !isService(Uri.parse(web.getUrl() == null ? "" : web.getUrl()))) return;
+                android.print.PrintManager manager = (android.print.PrintManager) getSystemService(PRINT_SERVICE);
+                if (manager == null) { message("Stampa non disponibile su questo dispositivo."); return; }
+                manager.print("Repertica Studio", web.createPrintDocumentAdapter("Repertica Studio"), new android.print.PrintAttributes.Builder().build());
+            });
+        }
+    }
+
+    private static String safeFilename(String name) {
+        if (name == null) return "download";
+        String cleaned = name.replaceAll("[\\\\/\\p{Cntrl}]", "_").trim();
+        if (cleaned.isEmpty() || cleaned.equals(".") || cleaned.equals("..")) return "download";
+        return cleaned.length() > 180 ? cleaned.substring(0, 180) : cleaned;
+    }
+
+    private static String safeMime(String mime) {
+        return mime != null && mime.length() <= 120 && mime.matches("[A-Za-z0-9!#$&^_.+-]+/[A-Za-z0-9!#$&^_.+-]+")
+            ? mime : "application/octet-stream";
+    }
+
+    private void startBlobSave(String filename, String mime) {
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+            .setType(mime).putExtra(Intent.EXTRA_TITLE, filename);
+        try { startActivityForResult(intent, SAVE_FILE); }
+        catch (ActivityNotFoundException e) {
+            discardPendingBlob();
+            message("Nessuna app disponibile per salvare il file.");
+        }
+    }
+
+    private void discardPendingBlob() {
+        File file = pendingBlob;
+        pendingBlob = null;
+        blobPickerPending = false;
+        if (file != null) file.delete();
     }
 
     private View buildErrorPanel() {
@@ -216,12 +337,34 @@ public final class MainActivity extends Activity {
             }
             callback.onReceiveValue(result);
         } else if (requestCode == SAVE_FILE) {
+            File blob = pendingBlob;
+            if (blob != null) {
+                pendingBlob = null;
+                blobPickerPending = false;
+                if (resultCode == RESULT_OK && data != null && data.getData() != null) saveBlob(blob, data.getData());
+                else blob.delete();
+                return;
+            }
             String url = pendingDownload;
             pendingDownload = null;
             if (resultCode == RESULT_OK && data != null && data.getData() != null && url != null) {
                 download(url, data.getData());
             }
         }
+    }
+
+    private void saveBlob(File file, Uri destination) {
+        new Thread(() -> {
+            try (InputStream input = new java.io.FileInputStream(file); OutputStream output = getContentResolver().openOutputStream(destination, "w")) {
+                if (output == null) throw new IllegalStateException("Destination unavailable");
+                byte[] buffer = new byte[16384];
+                for (int count; (count = input.read(buffer)) != -1;) output.write(buffer, 0, count);
+                runOnUiThread(() -> message("File salvato."));
+            } catch (Exception e) {
+                try { DocumentsContract.deleteDocument(getContentResolver(), destination); } catch (Exception ignored) { }
+                runOnUiThread(() -> message("Salvataggio non riuscito. Riprova."));
+            } finally { file.delete(); }
+        }, "studio-blob-save").start();
     }
 
     private void download(String address, Uri destination) {
@@ -258,13 +401,20 @@ public final class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         if (fileCallback != null) { fileCallback.onReceiveValue(null); fileCallback = null; }
-        if (web != null) { web.stopLoading(); web.destroy(); }
+        if (blobBridge != null) blobBridge.invalidate();
+        if (web != null) { web.removeJavascriptInterface("ReperticaDownload"); web.stopLoading(); web.destroy(); }
+        discardPendingBlob();
         cleanCaptures();
         super.onDestroy();
     }
     private void cleanCaptures() {
         File[] captures = getCacheDir().listFiles((dir, name) -> name.startsWith("capture-") && name.endsWith(".jpg"));
         if (captures != null) for (File capture : captures) capture.delete();
+    }
+    private void cleanOldDownloads() {
+        long cutoff = System.currentTimeMillis() - 24L * 60 * 60 * 1000;
+        File[] files = getCacheDir().listFiles((dir, name) -> name.startsWith("studio-download-") && name.endsWith(".tmp"));
+        if (files != null) for (File file : files) if (file.lastModified() < cutoff) file.delete();
     }
     private void message(String text) { Toast.makeText(this, text, Toast.LENGTH_LONG).show(); }
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }

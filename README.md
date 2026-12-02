@@ -8,6 +8,8 @@ Questa è una prima integrazione sperimentale: l'app apre il servizio online in 
 
 Il codice del nuovo Studio Online consultato durante lo sviluppo non risulta ancora distribuito; il dominio `studio.repertica.com` è documentato come pilot precedente. Non è stato possibile verificare l'accesso al servizio reale né provare un account. Una build o il semplice caricamento della schermata di login non dimostrano che le operazioni sull'archivio funzionino.
 
+La versione Android in sviluppo aggiunge supporto iniziale per esportazioni `blob:` e stampa; la copertura e i limiti sono descritti in [`android/README.md`](android/README.md). Nel progetto cloud separato sono in sviluppo spese e certificati, ancora non distribuiti sul pilot.
+
 ## Cartelle
 
 - [`android/`](android/): progetto Android, istruzioni di compilazione e verifica.

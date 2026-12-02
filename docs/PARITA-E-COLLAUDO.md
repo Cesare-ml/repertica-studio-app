@@ -6,6 +6,14 @@ L'obiettivo è rendere disponibili sul telefono le funzioni di Studio desktop us
 
 L'inventario seguente deriva dal codice desktop e dalla documentazione del ramo di sviluppo di Studio Online consultati il 1° dicembre 2026; non è una verifica di produzione. La versione di sviluppo cloud documenta opere, media, collezionisti e vendite, ma non risulta pubblicata sul dominio. Il pilot precedente può avere differenze.
 
+## Avanzamento locale
+
+Nel ramo di sviluppo di Studio Online sono state aggiunte una prima gestione delle spese e un registro certificati con istantanea dell'opera, numerazione per account ed esportazione dei dati. La build web e test su un database PostgreSQL temporaneo verificano il codice locale. Queste modifiche **non sono distribuite** sul pilot: l'app Android pubblicata non può ancora usarle. La gestione economica non copre ancora tutte le ripartizioni e le analisi desktop; i certificati richiedono anche una verifica della stampa da Android con un account di prova.
+
+L'app Android include una prima gestione delle esportazioni `blob:` e della stampa di pagine web. I test automatizzati locali non sostituiscono il collaudo di autenticazione, caricamenti e operazioni reali con il servizio. Il controllo del selettore file non distingue l'origine di un eventuale frame incorporato: è necessario verificare la configurazione dei frame del servizio prima del rilascio.
+
+Un inventario in sola lettura del 1° dicembre ha trovato il pilot attivo con area pubblicazioni configurata come abilitata e PDF disabilitato; lo stato per ciascun account non è stato verificato. La nuova estrazione cloud non comprende ancora tutte le funzioni del pilot: un'eventuale distribuzione richiede una migrazione senza perdita di funzionalità e una verifica separata.
+
 | Area desktop | Lavoro per la parità online e mobile |
 | --- | --- |
 | Panoramica e opere | Verificare creazione, ricerca, filtri, modifica, cancellazione e galleria sul pilot; adattare i flussi touch e confrontare tutti i campi. |
