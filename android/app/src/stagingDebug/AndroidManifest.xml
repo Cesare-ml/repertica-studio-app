@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application android:networkSecurityConfig="@xml/stage_network_security_config"
+        android:label="Repertica Studio Test" tools:replace="android:label" />
+</manifest>

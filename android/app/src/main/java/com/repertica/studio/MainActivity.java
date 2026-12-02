@@ -39,8 +39,7 @@ import org.json.JSONObject;
 
 /** Online client: the service, not the application, owns the user's archive. */
 public final class MainActivity extends Activity {
-    private static final String HOME = "https://studio.repertica.com/";
-    private static final String HOST = "studio.repertica.com";
+    private static final String HOME = BuildConfig.STUDIO_ORIGIN + "/";
     private static final int PICK_FILE = 101;
     private static final int SAVE_FILE = 102;
     private WebView web;
@@ -195,7 +194,8 @@ public final class MainActivity extends Activity {
             new SecureRandom().nextBytes(random);
             String key = android.util.Base64.encodeToString(random, android.util.Base64.NO_WRAP);
             blobBridge.activate(key);
-            String script = buffer.toString("UTF-8").replace("__CAPABILITY__", JSONObject.quote(key));
+            String script = buffer.toString("UTF-8").replace("__CAPABILITY__", JSONObject.quote(key))
+                .replace("__STUDIO_ORIGIN__", JSONObject.quote(BuildConfig.STUDIO_ORIGIN));
             view.evaluateJavascript(script, null);
         } catch (Exception e) {
             blobBridge.invalidate();
@@ -304,8 +304,11 @@ public final class MainActivity extends Activity {
     }
 
     private static boolean isService(Uri uri) {
-        return "https".equalsIgnoreCase(uri.getScheme()) && HOST.equalsIgnoreCase(uri.getHost())
-            && (uri.getPort() == -1 || uri.getPort() == 443) && uri.getUserInfo() == null;
+        Uri expected = Uri.parse(BuildConfig.STUDIO_ORIGIN);
+        int port = uri.getPort() == -1 ? 443 : uri.getPort();
+        int expectedPort = expected.getPort() == -1 ? 443 : expected.getPort();
+        return "https".equalsIgnoreCase(uri.getScheme()) && expected.getHost().equalsIgnoreCase(uri.getHost())
+            && port == expectedPort && uri.getUserInfo() == null;
     }
 
     /** A brochure preview may embed a blob created by the Studio origin.
@@ -346,20 +349,28 @@ public final class MainActivity extends Activity {
             }
             callback.onReceiveValue(result);
         } else if (requestCode == SAVE_FILE) {
+            Uri destination = data == null ? null : data.getData();
+            boolean validDestination = isDocumentDestination(destination);
             File blob = pendingBlob;
             if (blob != null) {
                 pendingBlob = null;
                 blobPickerPending = false;
-                if (resultCode == RESULT_OK && data != null && data.getData() != null) saveBlob(blob, data.getData());
-                else blob.delete();
+                if (resultCode == RESULT_OK && validDestination) saveBlob(blob, destination);
+                else { blob.delete(); if (resultCode == RESULT_OK) message("Destinazione non valida."); }
                 return;
             }
             String url = pendingDownload;
             pendingDownload = null;
-            if (resultCode == RESULT_OK && data != null && data.getData() != null && url != null) {
-                download(url, data.getData());
+            if (resultCode == RESULT_OK && url != null) {
+                if (validDestination) download(url, destination);
+                else message("Destinazione non valida.");
             }
         }
+    }
+
+    private boolean isDocumentDestination(Uri uri) {
+        return uri != null && "content".equalsIgnoreCase(uri.getScheme()) && uri.getAuthority() != null
+            && !uri.getAuthority().isEmpty() && !(getPackageName() + ".capture").equalsIgnoreCase(uri.getAuthority());
     }
 
     private void saveBlob(File file, Uri destination) {

@@ -5,13 +5,14 @@ import vm from 'node:vm';
 
 const source = await readFile(new URL('../app/src/main/assets/blob-download.js', import.meta.url), 'utf8');
 
-function harness({ origin = 'https://studio.repertica.com', iframe = false, blob = new Blob(['hello'], { type: 'text/plain' }) } = {}) {
+function harness({ origin = 'https://studio.repertica.com', allowedOrigin = 'https://studio.repertica.com', iframe = false, contentLength = null, blob = new Blob(['hello'], { type: 'text/plain' }) } = {}) {
   const handlers = new Map();
   const transferred = [];
   let resolveFinished;
   const finished = new Promise(resolve => { resolveFinished = resolve; });
   let printed = 0;
   let started = 0;
+  let failures = 0, blobReads = 0;
   const bridge = {
     begin(key, name, mime, size) {
       started++;
@@ -21,7 +22,7 @@ function harness({ origin = 'https://studio.repertica.com', iframe = false, blob
     append(key, data) { assert.equal(key, 'capability'); transferred.push(Buffer.from(data, 'base64')); return true; },
     finish(key) { assert.equal(key, 'capability'); resolveFinished(); return true; },
     cancel() { throw new Error('transfer unexpectedly cancelled'); },
-    reportFailure() { throw new Error('transfer unexpectedly failed'); },
+    reportFailure() { failures++; },
     print(key) { assert.equal(key, 'capability'); printed++; }
   };
   const window = { ReperticaDownload: bridge };
@@ -37,9 +38,9 @@ function harness({ origin = 'https://studio.repertica.com', iframe = false, blob
     closest() { return this; }
   }
   const context = { window, document, location: { origin }, Element, HTMLAnchorElement, Blob, Uint8Array, btoa,
-    fetch: async () => ({ ok: true, blob: async () => blob }) };
-  vm.runInNewContext(source.replace('__CAPABILITY__', JSON.stringify('capability')), context);
-  return { window, handlers, Element, HTMLAnchorElement, transferred, finished, printed: () => printed, started: () => started };
+    fetch: async () => ({ ok: true, headers: { get: () => contentLength }, blob: async () => { blobReads++; return blob; } }) };
+  vm.runInNewContext(source.replace('__CAPABILITY__', JSON.stringify('capability')).replace('__STUDIO_ORIGIN__', JSON.stringify(allowedOrigin)), context);
+  return { window, handlers, Element, HTMLAnchorElement, transferred, finished, printed: () => printed, started: () => started, failures: () => failures, blobReads: () => blobReads };
 }
 
 test('exports a first-party blob in bounded chunks and routes printing', async () => {
@@ -69,6 +70,23 @@ test('ignores a download link to a different blob origin', () => {
   let prevented = false;
   h.handlers.get('click')({ target: element, preventDefault() { prevented = true; } });
   assert.equal(prevented, false);
+});
+
+test('the isolated debug origin accepts only its own first-party blobs', async () => {
+  const origin = 'https://127.0.0.1:14100';
+  const h = harness({ origin, allowedOrigin: origin });
+  const anchor = new h.HTMLAnchorElement(); anchor.href = 'blob:' + origin + '/123'; anchor.download = 'report.txt'; anchor.click();
+  await h.finished; assert.equal(Buffer.concat(h.transferred).toString(), 'hello');
+  assert.equal(harness({ origin: 'https://studio.repertica.com', allowedOrigin: origin }).handlers.size, 0);
+  assert.equal(harness({ origin: 'https://127.0.0.1:14101', allowedOrigin: origin }).handlers.size, 0);
+  assert.equal(harness({ origin: 'http://127.0.0.1:14100', allowedOrigin: origin }).handlers.size, 0);
+});
+
+test('rejects a known oversized blob before reading the response body', async () => {
+  const h = harness({ contentLength: String(64 * 1024 * 1024 + 1) });
+  const anchor = new h.HTMLAnchorElement(); anchor.href = 'blob:https://studio.repertica.com/123'; anchor.download = 'report.txt'; anchor.click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(h.blobReads(), 0); assert.equal(h.started(), 0); assert.equal(h.failures(), 1);
 });
 
 for (const attached of [false, true]) {

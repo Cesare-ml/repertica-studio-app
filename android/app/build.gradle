@@ -1,8 +1,40 @@
 plugins { id 'com.android.application' }
 
+// Opt-in only: public CA material is supplied by the operator, never committed.
+def stageCaPath = providers.gradleProperty('studioStagingCaFile').orNull
+def stageEnabled = stageCaPath != null
+def generatedStageRes = layout.buildDirectory.dir('generated/studioStagingRes')
+if (stageEnabled) {
+    def candidate = new File(stageCaPath)
+    if (!candidate.isAbsolute() || !candidate.isFile() || candidate.length() > 65536) {
+        throw new GradleException('studioStagingCaFile must be an absolute path to a small public CA certificate.')
+    }
+    def pem = candidate.getText('US-ASCII')
+    if (pem.contains('PRIVATE KEY') || (pem =~ /-----BEGIN CERTIFICATE-----/).count != 1 || (pem =~ /-----END CERTIFICATE-----/).count != 1) {
+        throw new GradleException('Supply exactly one public CA certificate and no private key.')
+    }
+    try {
+        def cert = java.security.cert.CertificateFactory.getInstance('X.509').generateCertificate(new ByteArrayInputStream(pem.getBytes('US-ASCII')))
+        if (cert.basicConstraints < 0) throw new IllegalArgumentException('not a CA')
+        cert.checkValidity()
+        cert.verify(cert.publicKey)
+    } catch (Exception ignored) {
+        throw new GradleException('The staging certificate must be a currently valid self-signed CA.')
+    }
+    tasks.register('copyStudioStagingCa', Copy) {
+        from candidate
+        into generatedStageRes.map { it.dir('raw') }
+        rename { 'staging_test_ca.pem' }
+    }
+    gradle.taskGraph.whenReady { graph ->
+        if (graph.allTasks.any { it.name.toLowerCase().contains('release') }) throw new GradleException('Staging CA is debug-only.')
+    }
+}
+
 android {
     namespace 'com.repertica.studio'
     compileSdk 36
+    buildFeatures { buildConfig true }
     defaultConfig {
         applicationId 'com.repertica.studio'
         minSdk 26
@@ -10,8 +42,21 @@ android {
         versionCode 1
         versionName '0.1.0'
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+        buildConfigField 'String', 'STUDIO_ORIGIN', '"https://studio.repertica.com"'
+        buildConfigField 'boolean', 'STUDIO_STAGING', 'false'
+    }
+    if (stageEnabled) {
+        buildTypes.debug {
+            applicationIdSuffix '.stage'
+            buildConfigField 'String', 'STUDIO_ORIGIN', '"https://127.0.0.1:14100"'
+            buildConfigField 'boolean', 'STUDIO_STAGING', 'true'
+        }
+        sourceSets.debug.manifest.srcFile 'src/stagingDebug/AndroidManifest.xml'
+        sourceSets.debug.res.srcDirs += ['src/stagingDebug/res', generatedStageRes]
     }
 }
+
+if (stageEnabled) tasks.configureEach { if (name == 'preDebugBuild') dependsOn tasks.named('copyStudioStagingCa') }
 
 dependencies {
     testImplementation 'junit:junit:4.13.2'

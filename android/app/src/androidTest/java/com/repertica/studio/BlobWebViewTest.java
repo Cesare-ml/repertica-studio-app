@@ -17,10 +17,14 @@ import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import java.io.File;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Collections;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -34,9 +38,9 @@ public class BlobWebViewTest {
         Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
         Intent launch = new Intent(instrumentation.getTargetContext(), MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         Activity activity = instrumentation.startActivitySync(launch);
-        File destination = File.createTempFile("capture-", ".jpg", activity.getCacheDir());
-        Uri destinationUri = new Uri.Builder().scheme("content").authority(activity.getPackageName() + ".capture")
-            .appendPath(destination.getName()).build();
+        Uri destinationUri = new Uri.Builder().scheme("content").authority(instrumentation.getContext().getPackageName() + ".destination")
+            .appendPath("test-document-" + UUID.randomUUID() + ".tmp").build();
+        try (OutputStream out = activity.getContentResolver().openOutputStream(destinationUri, "w")) { assertNotNull(out); }
         Intent result = new Intent().setData(destinationUri);
         IntentFilter pickerFilter = new IntentFilter(Intent.ACTION_CREATE_DOCUMENT);
         pickerFilter.addCategory(Intent.CATEGORY_OPENABLE);
@@ -56,12 +60,20 @@ public class BlobWebViewTest {
                 "true", evaluate(instrumentation, web, "Boolean(window.__reperticaBlobState)"));
             evaluate(instrumentation, web, "(function(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['file prova'],{type:'text/plain'}));a.download='prova.txt';a.click();return true})()");
             deadline = System.currentTimeMillis() + 15000;
-            while (System.currentTimeMillis() < deadline && destination.length() == 0) Thread.sleep(100);
+            String saved = "";
+            while (System.currentTimeMillis() < deadline && saved.isEmpty()) {
+                try (InputStream input = activity.getContentResolver().openInputStream(destinationUri); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+                    assertNotNull(input); byte[] buffer = new byte[128]; int count;
+                    while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+                    saved = output.toString("UTF-8");
+                }
+                if (saved.isEmpty()) Thread.sleep(100);
+            }
             assertTrue("System document picker was not requested", monitor.getHits() > 0);
-            assertEquals("file prova", new String(Files.readAllBytes(destination.toPath()), StandardCharsets.UTF_8));
+            assertEquals("file prova", saved);
         } finally {
             instrumentation.removeMonitor(monitor);
-            destination.delete();
+            activity.getContentResolver().delete(destinationUri, null, null);
             instrumentation.runOnMainSync(activity::finish);
         }
     }

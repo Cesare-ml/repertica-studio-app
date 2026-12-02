@@ -1,7 +1,9 @@
 (function () {
   'use strict';
-  if (window.top !== window || location.origin !== 'https://studio.repertica.com') return;
+  const allowedOrigin = __STUDIO_ORIGIN__;
+  if (window.top !== window || location.origin !== allowedOrigin) return;
   const capability = __CAPABILITY__;
+  const maxBytes = 64 * 1024 * 1024;
   const bridge = window.ReperticaDownload;
   if (!bridge) return;
   const previous = window.__reperticaBlobState;
@@ -12,13 +14,16 @@
   window.print = function () { bridge.print(capability); };
 
   const downloadAnchor = function (anchor) {
-    if (!anchor || !anchor.hasAttribute('download') || !anchor.href.startsWith('blob:https://studio.repertica.com/')) return false;
+    if (!anchor || !anchor.hasAttribute('download') || !anchor.href.startsWith('blob:' + allowedOrigin + '/')) return false;
     const filename = anchor.download || 'download';
     // Fetch immediately: the application may revoke the object URL shortly after click().
     fetch(anchor.href).then(function (response) {
       if (!response.ok) throw new Error('blob unavailable');
+      const length = response.headers && response.headers.get('content-length');
+      if (length && /^\d+$/.test(length) && Number(length) > maxBytes) throw new Error('blob too large');
       return response.blob();
     }).then(async function (blob) {
+      if (blob.size > maxBytes) { bridge.reportFailure(capability); return; }
       if (!bridge.begin(capability, filename, blob.type || 'application/octet-stream', blob.size)) {
         bridge.reportFailure(capability);
         return;
