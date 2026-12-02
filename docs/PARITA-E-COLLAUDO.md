@@ -8,7 +8,7 @@ L'inventario seguente deriva dal codice desktop e dalla documentazione del ramo 
 
 ## Avanzamento locale
 
-Nel ramo di sviluppo di Studio Online sono state aggiunte una prima gestione delle spese e un registro certificati con istantanea dell'opera, numerazione per account ed esportazione dei dati. La build web e test su un database PostgreSQL temporaneo verificano il codice locale. Queste modifiche **non sono distribuite** sul pilot: l'app Android pubblicata non può ancora usarle. La gestione economica non copre ancora tutte le ripartizioni e le analisi desktop; i certificati richiedono anche una verifica della stampa da Android con un account di prova.
+Nel ramo di sviluppo di Studio Online sono state aggiunte una prima gestione delle spese con riepilogo mensile, un registro certificati, tag e raccolte e un editor che salva una copia dell'immagine. La build web e test su un database PostgreSQL temporaneo verificano il codice locale. Queste modifiche **non sono distribuite** sul pilot: l'app Android pubblicata non può ancora usarle. La gestione economica non copre ancora tutte le ripartizioni desktop; i certificati richiedono anche una verifica della stampa da Android con un account di prova. L'editor non sostituisce la cronologia revisioni: il salvataggio crea un file distinto.
 
 L'app Android include una prima gestione delle esportazioni `blob:` e della stampa di pagine web. I test automatizzati locali non sostituiscono il collaudo di autenticazione, caricamenti e operazioni reali con il servizio. Il controllo del selettore file non distingue l'origine di un eventuale frame incorporato: è necessario verificare la configurazione dei frame del servizio prima del rilascio.
 
@@ -34,3 +34,4 @@ Per ogni funzione il completamento richiede API e permessi lato server, isolamen
 4. Verificare navigazione indietro, rotazione, tastiera, accessibilità, dimensioni dei controlli, collegamenti esterni e WebView Android aggiornata su dispositivi e versioni Android supportate.
 5. Misurare e correggere le lacune funzionali e di usabilità mobile; non considerare il solo caricamento del sito un collaudo funzionale completo.
 6. Eseguire build firmata e verifiche di distribuzione dopo i test; per iPhone ripetere il collaudo su Xcode, simulatore e dispositivo reale.
+
