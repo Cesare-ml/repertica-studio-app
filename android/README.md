@@ -18,4 +18,4 @@ In Windows usare `gradlew.bat assembleDebug`. Il primo avvio scarica la distribu
 
 Test unitari: `./gradlew testDebugUnitTest` e `node --test tests/blob-download.test.mjs` (Node 22+). I test del trasferimento non sostituiscono le prove di WebView, selettore file e stampa su un dispositivo.
 
-Un test strumentato su emulatore isolato ha verificato il trasferimento di un blob creato da una pagina sintetica, il selettore di destinazione simulato e i byte salvati. Non ha usato il servizio online o un account e non verifica la stampa effettiva.
+Test strumentati su emulatore isolato hanno verificato il trasferimento di un blob creato da una pagina sintetica, il selettore di destinazione simulato, i byte salvati e il caricamento di un'anteprima blob in un sottoframe dello stesso dominio. L'eccezione non consente blob esterni o navigazioni blob principali. I test non hanno usato il servizio online o un account e non verificano la stampa effettiva.

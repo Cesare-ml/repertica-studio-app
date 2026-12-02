@@ -102,7 +102,7 @@ public final class MainActivity extends Activity {
             }
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
-                if (isService(uri)) return false;
+                if (isService(uri) || (!request.isForMainFrame() && isFirstPartyBlob(uri))) return false;
                 // Only user-initiated external navigations may leave the application.
                 if (request.isForMainFrame() && request.hasGesture()) openExternal(uri);
                 return true;
@@ -306,6 +306,15 @@ public final class MainActivity extends Activity {
     private static boolean isService(Uri uri) {
         return "https".equalsIgnoreCase(uri.getScheme()) && HOST.equalsIgnoreCase(uri.getHost())
             && (uri.getPort() == -1 || uri.getPort() == 443) && uri.getUserInfo() == null;
+    }
+
+    /** A brochure preview may embed a blob created by the Studio origin.
+     * This exception is used only for subframes and never for top-level pages. */
+    private static boolean isFirstPartyBlob(Uri uri) {
+        String value = uri.toString();
+        if (!"blob".equalsIgnoreCase(uri.getScheme()) || value.length() <= 5) return false;
+        Uri embedded = Uri.parse(value.substring(5));
+        return isService(embedded) && embedded.getPath() != null && embedded.getPath().length() > 1;
     }
 
     private static boolean acceptsImages(String[] types) {
