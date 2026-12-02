@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.graphics.Bitmap;
 import android.net.Uri;
+import android.os.SystemClock;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.WebView;
@@ -15,13 +16,11 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
-import java.io.File;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.Collections;
 import java.util.Map;
 import java.util.UUID;
@@ -51,17 +50,11 @@ public class BlobWebViewTest {
             WebView web = findWebView(activity.findViewById(android.R.id.content));
             assertNotNull(web);
             loadFixture(instrumentation, web);
-            long deadline = System.currentTimeMillis() + 15000;
-            while (System.currentTimeMillis() < deadline && !"true".equals(evaluate(instrumentation, web, "Boolean(window.__reperticaBlobState)"))) {
-                Thread.sleep(100);
-            }
-            assertEquals("URL=" + evaluate(instrumentation, web, "location.href") + " origin=" + evaluate(instrumentation, web, "location.origin")
-                + " ready=" + evaluate(instrumentation, web, "document.readyState"),
-                "true", evaluate(instrumentation, web, "Boolean(window.__reperticaBlobState)"));
+            waitForFixtureAndBridge(instrumentation, web);
             evaluate(instrumentation, web, "(function(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['file prova'],{type:'text/plain'}));a.download='prova.txt';a.click();return true})()");
-            deadline = System.currentTimeMillis() + 15000;
+            long deadline = SystemClock.elapsedRealtime() + 15000;
             String saved = "";
-            while (System.currentTimeMillis() < deadline && saved.isEmpty()) {
+            while (SystemClock.elapsedRealtime() < deadline && saved.isEmpty()) {
                 try (InputStream input = activity.getContentResolver().openInputStream(destinationUri); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
                     assertNotNull(input); byte[] buffer = new byte[128]; int count;
                     while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
@@ -69,7 +62,9 @@ public class BlobWebViewTest {
                 }
                 if (saved.isEmpty()) Thread.sleep(100);
             }
-            assertTrue("System document picker was not requested", monitor.getHits() > 0);
+            assertTrue("System document picker was not requested; URL=" + evaluate(instrumentation, web, "location.href")
+                + " fixture=" + evaluate(instrumentation, web, "window.__blobTestFixture === true")
+                + " bridge=" + evaluate(instrumentation, web, "Boolean(window.__reperticaBlobState)"), monitor.getHits() > 0);
             assertEquals("file prova", saved);
         } finally {
             instrumentation.removeMonitor(monitor);
@@ -93,12 +88,10 @@ public class BlobWebViewTest {
             assertTrue(client.shouldOverrideUrlLoading(web, request("blob:https://untrusted.example/a", false)));
             assertTrue(client.shouldOverrideUrlLoading(web, request("blob:https://studio.repertica.com@untrusted.example/a", false)));
             loadFixture(instrumentation, web);
-            long deadline = System.currentTimeMillis() + 15000;
-            while (System.currentTimeMillis() < deadline && !"true".equals(evaluate(instrumentation, web, "Boolean(window.__reperticaBlobState)"))) Thread.sleep(100);
-            assertEquals("true", evaluate(instrumentation, web, "Boolean(window.__reperticaBlobState)"));
+            waitForFixtureAndBridge(instrumentation, web);
             evaluate(instrumentation, web, "(function(){window.__previewReady=false;window.addEventListener('message',function(e){if(e.data==='studio-preview-ok') window.__previewReady=true;});let frame=document.createElement('iframe');frame.setAttribute('sandbox','allow-scripts');frame.src=URL.createObjectURL(new Blob(['<html><script>parent.postMessage(\"studio-preview-ok\",\"*\")</script></html>'],{type:'text/html'}));document.body.appendChild(frame);return true;})()");
-            deadline = System.currentTimeMillis() + 15000;
-            while (System.currentTimeMillis() < deadline && !"true".equals(evaluate(instrumentation, web, "Boolean(window.__previewReady)"))) Thread.sleep(100);
+            long deadline = SystemClock.elapsedRealtime() + 15000;
+            while (SystemClock.elapsedRealtime() < deadline && !"true".equals(evaluate(instrumentation, web, "Boolean(window.__previewReady)"))) Thread.sleep(100);
             assertEquals("true", evaluate(instrumentation, web, "Boolean(window.__previewReady)"));
         } finally { instrumentation.runOnMainSync(activity::finish); }
     }
@@ -121,7 +114,7 @@ public class BlobWebViewTest {
             web.setWebViewClient(new WebViewClient() {
                 @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                     if (request.isForMainFrame() && "https://studio.repertica.com/test/".equals(request.getUrl().toString())) {
-                        byte[] html = "<!doctype html><html><body>fixture</body></html>".getBytes(StandardCharsets.UTF_8);
+                        byte[] html = "<!doctype html><html><body>fixture<script>window.__blobTestFixture=true;</script></body></html>".getBytes(StandardCharsets.UTF_8);
                         return new WebResourceResponse("text/html", "UTF-8", new ByteArrayInputStream(html));
                     }
                     return original.shouldInterceptRequest(view, request);
@@ -134,6 +127,18 @@ public class BlobWebViewTest {
             });
             web.loadUrl("https://studio.repertica.com/test/");
         });
+    }
+
+    private static void waitForFixtureAndBridge(Instrumentation instrumentation, WebView web) throws Exception {
+        // A previous page can already have the bridge while loadUrl is still pending.
+        String ready = "location.href === 'https://studio.repertica.com/test/' && window.__blobTestFixture === true && document.readyState === 'complete' && Boolean(window.__reperticaBlobState)";
+        long deadline = SystemClock.elapsedRealtime() + 15000;
+        while (SystemClock.elapsedRealtime() < deadline && !"true".equals(evaluate(instrumentation, web, ready))) Thread.sleep(100);
+        assertEquals("Fixture or bridge not ready; URL=" + evaluate(instrumentation, web, "location.href")
+            + " fixture=" + evaluate(instrumentation, web, "window.__blobTestFixture === true")
+            + " state=" + evaluate(instrumentation, web, "document.readyState")
+            + " bridge=" + evaluate(instrumentation, web, "Boolean(window.__reperticaBlobState)"),
+            "true", evaluate(instrumentation, web, ready));
     }
 
     private static String evaluate(Instrumentation instrumentation, WebView web, String script) throws Exception {
