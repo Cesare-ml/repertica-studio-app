@@ -1,6 +1,6 @@
 # Scheda Google Play — bozza da completare
 
-Le descrizioni in italiano e inglese sono salvate come bozze in Play Console; la scheda non è stata inviata per la pubblicazione. Il testo va verificato sulla versione effettivamente distribuita, dopo il completamento del servizio e del collaudo Android.
+Le descrizioni in italiano e inglese e l'icona del marchio ufficiale sono salvate come bozze in Play Console; la scheda non è stata inviata per la pubblicazione. Il testo va verificato sulla versione effettivamente distribuita, dopo il completamento del servizio e del collaudo Android.
 
 - **Nome:** Repertica Studio
 - **Identificativo Android previsto:** `com.repertica.studio`
@@ -22,7 +22,7 @@ Per usare l'app servono una connessione a Internet e un account Repertica Studio
 
 ## Dati ancora da verificare prima dell'invio
 
-La scheda deve riportare i recapiti di assistenza e l'URL dell'informativa privacy approvati dal proprietario. La dichiarazione sui dati trattati deve essere compilata sulla versione completa dell'app e del servizio effettivamente distribuito, inclusi caricamenti, documenti, account e servizi usati dal sito incorporato. Non dedurre queste informazioni dal solo manifest Android. Servono inoltre icona e screenshot della versione definitiva, un bundle firmato con la chiave di caricamento corretta e le verifiche di Google Play applicabili all'account. Non attestare la conformità o inviare la scheda prima di aver verificato questi elementi.
+La scheda deve riportare i recapiti di assistenza e l'URL dell'informativa privacy approvati dal proprietario. La dichiarazione sui dati trattati deve essere compilata sulla versione completa dell'app e del servizio effettivamente distribuito, inclusi caricamenti, documenti, account e servizi usati dal sito incorporato. Non dedurre queste informazioni dal solo manifest Android. Servono inoltre un'immagine in primo piano e screenshot della versione definitiva, un bundle firmato con la chiave di caricamento corretta e le verifiche di Google Play applicabili all'account. Non attestare la conformità o inviare la scheda prima di aver verificato questi elementi.
 
 ## Verifiche Google Play da completare
 
