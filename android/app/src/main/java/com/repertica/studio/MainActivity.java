@@ -1,5 +1,6 @@
 package com.repertica.studio;
 
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.ClipData;
@@ -53,6 +54,7 @@ public final class MainActivity extends ComponentActivity {
     private volatile boolean blobPickerPending;
     private boolean blobTransferPending;
     private BlobDownloadBridge blobBridge;
+    private AlertDialog exitDialog;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -74,9 +76,7 @@ public final class MainActivity extends ComponentActivity {
                 if (web != null && web.canGoBack()) {
                     web.goBack();
                 } else {
-                    setEnabled(false);
-                    try { getOnBackPressedDispatcher().onBackPressed(); }
-                    finally { setEnabled(true); }
+                    confirmExit();
                 }
             }
         });
@@ -426,7 +426,21 @@ public final class MainActivity extends ComponentActivity {
         }, "studio-download").start();
     }
 
+    private void confirmExit() {
+        if (isFinishing() || isDestroyed() || (exitDialog != null && exitDialog.isShowing())) return;
+        AlertDialog dialog = new AlertDialog.Builder(this)
+            .setTitle(R.string.exit_title)
+            .setMessage(R.string.exit_message)
+            .setNegativeButton(android.R.string.cancel, (ignored, which) -> { })
+            .setPositiveButton(R.string.exit_confirm, (ignored, which) -> finish())
+            .create();
+        exitDialog = dialog;
+        dialog.setOnDismissListener(ignored -> { if (exitDialog == dialog) exitDialog = null; });
+        dialog.show();
+    }
+
     @Override protected void onDestroy() {
+        if (exitDialog != null) { exitDialog.dismiss(); exitDialog = null; }
         if (fileCallback != null) { fileCallback.onReceiveValue(null); fileCallback = null; }
         if (blobBridge != null) blobBridge.invalidate();
         if (web != null) { web.removeJavascriptInterface("ReperticaDownload"); web.stopLoading(); web.destroy(); }

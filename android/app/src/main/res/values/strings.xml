@@ -1,0 +1,5 @@
+<resources>
+    <string name="exit_title">Uscire da Repertica Studio?</string>
+    <string name="exit_message">Le modifiche non salvate potrebbero andare perse.</string>
+    <string name="exit_confirm">Esci</string>
+</resources>

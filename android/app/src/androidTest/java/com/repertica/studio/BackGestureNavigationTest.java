@@ -3,6 +3,8 @@ package com.repertica.studio;
 import static org.junit.Assert.*;
 
 import android.app.Instrumentation;
+import android.app.AlertDialog;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.view.KeyEvent;
@@ -75,9 +77,12 @@ public class BackGestureNavigationTest {
             metrics = activity.getResources().getDisplayMetrics();
             swipe = "input swipe 1 " + (metrics.heightPixels / 2) + " " + (metrics.widthPixels * 4 / 10) + " " + (metrics.heightPixels / 2) + " 350";
             try (java.io.InputStream result = new android.os.ParcelFileDescriptor.AutoCloseInputStream(instrumentation.getUiAutomation().executeShellCommand(swipe))) { while (result.read() != -1) { } }
+            AlertDialog dialog = waitForDialog(instrumentation, activity);
+            assertFalse("Gesture must not close without confirmation", activity.isFinishing());
+            instrumentation.runOnMainSync(() -> dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick());
             long deadline = System.currentTimeMillis() + 10000;
             while (!activity.isFinishing() && System.currentTimeMillis() < deadline) Thread.sleep(50);
-            assertTrue("System Back should close the activity after web history ends", activity.isFinishing());
+            assertTrue("Confirmed exit should finish the activity", activity.isFinishing());
         } finally {
             instrumentation.runOnMainSync(activity::finish);
         }
@@ -91,6 +96,22 @@ public class BackGestureNavigationTest {
             return output.toString("UTF-8");
         }
     }
+    private static AlertDialog waitForDialog(Instrumentation instrumentation, MainActivity activity) throws Exception {
+        java.lang.reflect.Field field = MainActivity.class.getDeclaredField("exitDialog");
+        field.setAccessible(true);
+        AtomicReference<AlertDialog> result = new AtomicReference<>();
+        long deadline = System.currentTimeMillis() + 10000;
+        while (System.currentTimeMillis() < deadline) {
+            instrumentation.runOnMainSync(() -> {
+                try { AlertDialog dialog = (AlertDialog) field.get(activity); result.set(dialog != null && dialog.isShowing() ? dialog : null); }
+                catch (IllegalAccessException error) { throw new RuntimeException(error); }
+            });
+            if (result.get() != null) return result.get();
+            Thread.sleep(50);
+        }
+        throw new AssertionError("Expected exit confirmation");
+    }
+
     private static void waitFor(Instrumentation instrumentation, WebView web, String condition) throws Exception {
         long deadline = System.currentTimeMillis() + 15000;
         while (System.currentTimeMillis() < deadline) {
@@ -120,4 +141,3 @@ public class BackGestureNavigationTest {
         return null;
     }
 }
-
