@@ -1,10 +1,10 @@
 # Scheda Google Play — bozza da completare
 
-Questa bozza non è stata inviata a Google Play. Il testo va aggiornato e verificato sulla versione effettivamente pubblicata, dopo il completamento del servizio e del collaudo Android.
+Le descrizioni in italiano e inglese sono salvate come bozze in Play Console; la scheda non è stata inviata per la pubblicazione. Il testo va verificato sulla versione effettivamente distribuita, dopo il completamento del servizio e del collaudo Android.
 
 - **Nome:** Repertica Studio
 - **Identificativo Android previsto:** `com.repertica.studio`
-- **Lingua predefinita:** italiano
+- **Lingua predefinita in Play Console:** inglese (Stati Uniti); è stata aggiunta una bozza italiana
 - **Prezzo del download:** gratuito, come scelto dal proprietario
 - **Tipo:** app
 
@@ -28,4 +28,4 @@ La scheda deve riportare i recapiti di assistenza e l'URL dell'informativa priva
 
 - Verificare che l'informativa sia pubblica, accessibile e riferita all'app o allo sviluppatore e che la sezione Sicurezza dei dati rispecchi il servizio distribuito. [Norme Google Play sui dati degli utenti](https://support.google.com/googleplay/android-developer/answer/10144311?hl=it).
 - Se nell'esperienza dell'app è possibile creare un account, verificare che la richiesta di eliminazione sia accessibile sia nell'app sia da una pagina web esterna e che la cancellazione dei dati collegati sia effettiva. [Requisiti Google Play per l'eliminazione dell'account](https://support.google.com/googleplay/android-developer/answer/13327111?hl=it).
-- Verificare in Play Console se l'account è soggetto al test chiuso per i nuovi account personali: quando applicabile, Google richiede almeno 12 tester aderenti continuativamente per 14 giorni prima di richiedere l'accesso alla produzione. Non è stato accertato che questo requisito si applichi all'account Repertica. [Requisiti Google Play per i test](https://support.google.com/googleplay/android-developer/answer/14151465?hl=it).
+- La dashboard di Repertica Studio richiede un test chiuso con almeno 12 tester aderenti continuativamente per 14 giorni prima di richiedere l'accesso alla produzione; al controllo del 3 dicembre 2026 risultavano zero tester. [Requisiti Google Play per i test](https://support.google.com/googleplay/android-developer/answer/14151465?hl=it).
