@@ -1,13 +1,91 @@
 plugins { id 'com.android.application' }
 
+// Opt-in only: public CA material is supplied by the operator, never committed.
+def stageCaPath = providers.gradleProperty('studioStagingCaFile').orNull
+def stageEnabled = stageCaPath != null
+def generatedStageRes = layout.buildDirectory.dir('generated/studioStagingRes')
+// Optional Play upload signing: never store the keystore or credentials here.
+def uploadNames = ['REPERTICA_UPLOAD_STORE_FILE', 'REPERTICA_UPLOAD_STORE_PASSWORD',
+                   'REPERTICA_UPLOAD_KEY_ALIAS', 'REPERTICA_UPLOAD_KEY_PASSWORD']
+def uploadValues = uploadNames.collectEntries { name -> [(name): providers.environmentVariable(name).orNull] }
+def uploadConfigured = uploadValues.values().every { value -> value != null && !value.isEmpty() }
+if (uploadValues.values().any { value -> value != null } && !uploadConfigured) {
+    throw new GradleException('Play upload signing requires all four REPERTICA_UPLOAD_* environment variables.')
+}
+if (uploadConfigured) {
+    def uploadStore = new File(uploadValues['REPERTICA_UPLOAD_STORE_FILE'])
+    if (!uploadStore.isAbsolute() || !uploadStore.isFile()) {
+        throw new GradleException('REPERTICA_UPLOAD_STORE_FILE must identify an existing absolute file.')
+    }
+}
+if (stageEnabled) {
+    def candidate = new File(stageCaPath)
+    if (!candidate.isAbsolute() || !candidate.isFile() || candidate.length() > 65536) {
+        throw new GradleException('studioStagingCaFile must be an absolute path to a small public CA certificate.')
+    }
+    def pem = candidate.getText('US-ASCII')
+    if (pem.contains('PRIVATE KEY') || (pem =~ /-----BEGIN CERTIFICATE-----/).count != 1 || (pem =~ /-----END CERTIFICATE-----/).count != 1) {
+        throw new GradleException('Supply exactly one public CA certificate and no private key.')
+    }
+    try {
+        def cert = java.security.cert.CertificateFactory.getInstance('X.509').generateCertificate(new ByteArrayInputStream(pem.getBytes('US-ASCII')))
+        if (cert.basicConstraints < 0) throw new IllegalArgumentException('not a CA')
+        cert.checkValidity()
+        cert.verify(cert.publicKey)
+    } catch (Exception ignored) {
+        throw new GradleException('The staging certificate must be a currently valid self-signed CA.')
+    }
+    tasks.register('copyStudioStagingCa', Copy) {
+        from candidate
+        into generatedStageRes.map { it.dir('raw') }
+        rename { 'staging_test_ca.pem' }
+    }
+    gradle.taskGraph.whenReady { graph ->
+        if (graph.allTasks.any { it.name.toLowerCase().contains('release') }) throw new GradleException('Staging CA is debug-only.')
+    }
+}
+
 android {
     namespace 'com.repertica.studio'
     compileSdk 36
+    buildFeatures { buildConfig true }
     defaultConfig {
         applicationId 'com.repertica.studio'
         minSdk 26
         targetSdk 36
         versionCode 1
         versionName '0.1.0'
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+        buildConfigField 'String', 'STUDIO_ORIGIN', '"https://studio.repertica.com"'
+        buildConfigField 'boolean', 'STUDIO_STAGING', 'false'
     }
+    if (uploadConfigured) {
+        signingConfigs {
+            playUpload {
+                storeFile file(uploadValues['REPERTICA_UPLOAD_STORE_FILE'])
+                storePassword uploadValues['REPERTICA_UPLOAD_STORE_PASSWORD']
+                keyAlias uploadValues['REPERTICA_UPLOAD_KEY_ALIAS']
+                keyPassword uploadValues['REPERTICA_UPLOAD_KEY_PASSWORD']
+            }
+        }
+        buildTypes.release.signingConfig = signingConfigs.playUpload
+    }
+    if (stageEnabled) {
+        buildTypes.debug {
+            applicationIdSuffix '.stage'
+            buildConfigField 'String', 'STUDIO_ORIGIN', '"https://127.0.0.1:14100"'
+            buildConfigField 'boolean', 'STUDIO_STAGING', 'true'
+        }
+        sourceSets.debug.manifest.srcFile 'src/stagingDebug/AndroidManifest.xml'
+        sourceSets.debug.res.srcDirs += ['src/stagingDebug/res', generatedStageRes]
+    }
+}
+
+if (stageEnabled) tasks.configureEach { if (name == 'preDebugBuild') dependsOn tasks.named('copyStudioStagingCa') }
+
+dependencies {
+    implementation 'androidx.activity:activity:1.10.1'
+    testImplementation 'junit:junit:4.13.2'
+    androidTestImplementation 'androidx.test:runner:1.5.2'
+    androidTestImplementation 'androidx.test.ext:junit:1.1.5'
 }

@@ -8,3 +8,10 @@ local.properties
 DerivedData/
 *.xcuserstate
 xcuserdata/
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.ks
+*.jceks
+*.pkcs12

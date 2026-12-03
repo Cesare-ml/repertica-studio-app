@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <provider android:name="com.repertica.studio.TestDocumentProvider" android:authorities="${applicationId}.destination"
+            android:exported="true" />
+    </application>
+</manifest>

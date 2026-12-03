@@ -6,6 +6,14 @@ L'obiettivo è rendere disponibili sul telefono le funzioni di Studio desktop us
 
 L'inventario seguente deriva dal codice desktop e dalla documentazione del ramo di sviluppo di Studio Online consultati il 1° dicembre 2026; non è una verifica di produzione. La versione di sviluppo cloud documenta opere, media, collezionisti e vendite, ma non risulta pubblicata sul dominio. Il pilot precedente può avere differenze.
 
+## Avanzamento locale
+
+Nel ramo di sviluppo di Studio Online sono state aggiunte una prima gestione delle spese con riepilogo mensile, un registro certificati, tag e raccolte e un editor che salva una copia dell'immagine. La build web e test su un database PostgreSQL temporaneo verificano il codice locale. Queste modifiche **non sono distribuite** sul pilot: l'app Android pubblicata non può ancora usarle. La gestione economica non copre ancora tutte le ripartizioni desktop; i certificati richiedono anche una verifica della stampa da Android con un account di prova. L'editor non sostituisce la cronologia revisioni: il salvataggio crea un file distinto.
+
+L'app Android include una prima gestione delle esportazioni `blob:` e della stampa di pagine web. I test automatizzati locali non sostituiscono il collaudo di autenticazione, caricamenti e operazioni reali con il servizio. Il controllo del selettore file non distingue l'origine di un eventuale frame incorporato: è necessario verificare la configurazione dei frame del servizio prima del rilascio.
+
+Un inventario in sola lettura del 1° dicembre ha trovato il pilot attivo con area pubblicazioni configurata come abilitata e PDF disabilitato; lo stato per ciascun account non è stato verificato. La nuova estrazione cloud non comprende ancora tutte le funzioni del pilot: un'eventuale distribuzione richiede una migrazione senza perdita di funzionalità e una verifica separata.
+
 | Area desktop | Lavoro per la parità online e mobile |
 | --- | --- |
 | Panoramica e opere | Verificare creazione, ricerca, filtri, modifica, cancellazione e galleria sul pilot; adattare i flussi touch e confrontare tutti i campi. |
@@ -26,3 +34,4 @@ Per ogni funzione il completamento richiede API e permessi lato server, isolamen
 4. Verificare navigazione indietro, rotazione, tastiera, accessibilità, dimensioni dei controlli, collegamenti esterni e WebView Android aggiornata su dispositivi e versioni Android supportate.
 5. Misurare e correggere le lacune funzionali e di usabilità mobile; non considerare il solo caricamento del sito un collaudo funzionale completo.
 6. Eseguire build firmata e verifiche di distribuzione dopo i test; per iPhone ripetere il collaudo su Xcode, simulatore e dispositivo reale.
+

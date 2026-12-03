@@ -1,0 +1,5 @@
+<resources>
+    <string name="exit_title">Exit Repertica Studio?</string>
+    <string name="exit_message">Unsaved changes may be lost.</string>
+    <string name="exit_confirm">Exit</string>
+</resources>
