@@ -35,6 +35,12 @@ public class BackNavigationTest {
         try {
             WebView web = findWebView(activity.findViewById(android.R.id.content));
             assertNotNull(web);
+            String firstUrl = BuildConfig.STUDIO_ORIGIN + "/back-test/";
+            String secondUrl = BuildConfig.STUDIO_ORIGIN + "/back-test/second";
+            CountDownLatch firstFinished = new CountDownLatch(1);
+            CountDownLatch secondFinished = new CountDownLatch(1);
+            CountDownLatch returnedFinished = new CountDownLatch(1);
+            AtomicBoolean returning = new AtomicBoolean(false);
             instrumentation.runOnMainSync(() -> {
                 web.stopLoading();
                 WebViewClient original = web.getWebViewClient();
@@ -45,13 +51,20 @@ public class BackNavigationTest {
                     }
                     @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) { return original.shouldOverrideUrlLoading(view, request); }
                     @Override public void onPageStarted(WebView view, String url, Bitmap icon) { original.onPageStarted(view, url, icon); }
-                    @Override public void onPageFinished(WebView view, String url) { original.onPageFinished(view, url); }
+                    @Override public void onPageFinished(WebView view, String url) {
+                        original.onPageFinished(view, url);
+                        if (firstUrl.equals(url)) {
+                            if (returning.get()) returnedFinished.countDown(); else firstFinished.countDown();
+                        } else if (secondUrl.equals(url)) secondFinished.countDown();
+                    }
                 });
-                web.loadUrl(BuildConfig.STUDIO_ORIGIN + "/back-test/");
+                web.loadUrl(firstUrl);
             });
-            waitFor(instrumentation, web, "document.body && document.body.textContent === 'fixture'");
-            instrumentation.runOnMainSync(() -> web.loadUrl(BuildConfig.STUDIO_ORIGIN + "/back-test/second"));
-            waitFor(instrumentation, web, "location.pathname.endsWith('/back-test/second')");
+            assertTrue("First fixture page did not finish loading", firstFinished.await(20, TimeUnit.SECONDS));
+            waitFor(instrumentation, web, "document.readyState === 'complete' && document.body && document.body.textContent === 'fixture'");
+            instrumentation.runOnMainSync(() -> web.loadUrl(secondUrl));
+            assertTrue("Second fixture page did not finish loading", secondFinished.await(20, TimeUnit.SECONDS));
+            waitFor(instrumentation, web, "location.pathname.endsWith('/back-test/second') && document.readyState === 'complete'");
             long historyDeadline = System.currentTimeMillis() + 10000;
             AtomicBoolean canGoBack = new AtomicBoolean(false);
             while (!canGoBack.get() && System.currentTimeMillis() < historyDeadline) {
@@ -59,8 +72,10 @@ public class BackNavigationTest {
                 if (!canGoBack.get()) Thread.sleep(100);
             }
             assertTrue("WebView did not register synthetic history", canGoBack.get());
+            returning.set(true);
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
-            waitFor(instrumentation, web, "location.pathname.endsWith('/back-test/')");
+            assertTrue("Returning fixture page did not finish loading", returnedFinished.await(20, TimeUnit.SECONDS));
+            waitFor(instrumentation, web, "location.pathname.endsWith('/back-test/') && document.readyState === 'complete' && document.body && document.body.textContent === 'fixture'");
             assertFalse(activity.isFinishing());
             instrumentation.runOnMainSync(() -> web.evaluateJavascript("document.body.innerHTML='<input id=\"draft\">';document.getElementById('draft').value='Bozza'", null));
             waitFor(instrumentation, web, "document.getElementById('draft') && document.getElementById('draft').value === 'Bozza'");
@@ -70,6 +85,7 @@ public class BackNavigationTest {
             AlertDialog dialog = waitForDialog(instrumentation, activity);
             assertFalse("Back must not close without confirmation", activity.isFinishing());
             instrumentation.runOnMainSync(() -> dialog.getButton(DialogInterface.BUTTON_NEGATIVE).performClick());
+            waitForActivityFocus(instrumentation, activity, dialog);
             waitFor(instrumentation, web, "document.getElementById('draft').value === 'Bozza'");
             assertFalse("Cancelling must keep the activity alive", activity.isFinishing());
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
@@ -81,6 +97,17 @@ public class BackNavigationTest {
         } finally {
             instrumentation.runOnMainSync(activity::finish);
         }
+    }
+
+    private static void waitForActivityFocus(Instrumentation instrumentation, MainActivity activity, AlertDialog dialog) throws Exception {
+        AtomicBoolean ready = new AtomicBoolean(false);
+        long deadline = System.currentTimeMillis() + 10000;
+        while (System.currentTimeMillis() < deadline) {
+            instrumentation.runOnMainSync(() -> ready.set(!dialog.isShowing() && activity.hasWindowFocus()));
+            if (ready.get()) return;
+            Thread.sleep(50);
+        }
+        throw new AssertionError("Activity did not regain focus after dismissing exit confirmation");
     }
 
     private static AlertDialog waitForDialog(Instrumentation instrumentation, MainActivity activity) throws Exception {
