@@ -20,6 +20,8 @@ Test unitari: `./gradlew testDebugUnitTest` e `node --test tests/blob-download.t
 
 Test strumentati su emulatore isolato hanno verificato il trasferimento di un blob creato da una pagina sintetica, il selettore di destinazione simulato, i byte salvati e il caricamento di un'anteprima blob in un sottoframe dello stesso dominio. L'eccezione non consente blob esterni o navigazioni blob principali. I test non hanno usato il servizio online o un account e non verificano la stampa effettiva.
 
+La navigazione Indietro usa `OnBackPressedDispatcher` e l'icona riprende il marchio desktop. Su emulatore Android 16 offline, pagina WebView sintetica, il tasto e il gesto dal bordo hanno attraversato la cronologia e chiuso l'attività a cronologia vuota; la prova del gesto è saltata quando l'emulatore non espone navigazione gestuale verificabile. L'uscita dall'attività con una bozza non salvata richiede ancora una protezione e un collaudo end-to-end. `bundleRelease`, `testDebugUnitTest` e `lintRelease` sono passati sulla copia di build; il bundle risultante non è firmato.
+
 ## Debug isolato tramite tunnel (opt-in)
 
 La build ordinaria continua a usare soltanto `https://studio.repertica.com`. Per un collaudo separato l'operatore può generare **localmente** una CA temporanea e fornire soltanto il suo certificato pubblico PEM a Gradle. La CA deve essere valida, autofirmata e marcata CA; un file che contiene chiavi private viene rifiutato. Non aggiungere chiavi private o certificati di test al repository. Proteggere le chiavi sul computer e sul server di prova, limitare la durata e revocare/rimuovere il materiale dopo il collaudo.

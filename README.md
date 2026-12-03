@@ -6,9 +6,9 @@ Client mobile per accedere al proprio archivio **Repertica Studio Online**. Andr
 
 Questa è una prima integrazione sperimentale: l'app apre il servizio online in una vista web nativa e usa la stessa sessione del sito. Non crea un database dell'archivio sul telefono. Le funzioni disponibili dipendono dalla versione e dalla configurazione effettivamente installate sul servizio online; questa base **non realizza ancora la parità con Studio desktop**. Il contenuto web può conservare cookie, cache e dati del sito sul dispositivo, e i file che l'utente sceglie di scaricare possono rimanervi.
 
-Il codice del nuovo Studio Online consultato durante lo sviluppo non risulta ancora distribuito; il dominio `studio.repertica.com` è documentato come pilot precedente. Non è stato possibile verificare l'accesso al servizio reale né provare un account. Una build o il semplice caricamento della schermata di login non dimostrano che le operazioni sull'archivio funzionino.
+Il codice del nuovo Studio Online non è ancora distribuito sul pilot `studio.repertica.com`. Sul Pixel, con un account di prova, sono stati verificati l'accesso, la creazione di un'opera e la sua presenza dopo il riavvio; il salvataggio successivo di una foto non è riuscito ed è ancora in diagnosi. Queste prove riguardano il pilot esistente, non il nuovo codice cloud. La migrazione completa del pilot e la parità con il desktop non sono ancora pronte.
 
-La versione Android in sviluppo aggiunge supporto iniziale per esportazioni `blob:` e stampa; la copertura e i limiti sono descritti in [`android/README.md`](android/README.md). Nel progetto cloud separato sono in sviluppo spese e certificati, ancora non distribuiti sul pilot.
+La versione Android in sviluppo aggiunge supporto iniziale per esportazioni `blob:`, stampa e navigazione Indietro; la copertura e i limiti sono descritti in [`android/README.md`](android/README.md). Nel progetto cloud separato sono in sviluppo spese e certificati, ancora non distribuiti sul pilot. Il bundle di release compilato finora non è firmato e non è pronto per Google Play.
 
 ## Cartelle
 
