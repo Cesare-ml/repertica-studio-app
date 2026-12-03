@@ -1,6 +1,5 @@
 package com.repertica.studio;
 
-import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.ClipData;
@@ -27,6 +26,8 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
+import androidx.activity.ComponentActivity;
+import androidx.activity.OnBackPressedCallback;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.ByteArrayInputStream;
@@ -38,7 +39,7 @@ import java.security.SecureRandom;
 import org.json.JSONObject;
 
 /** Online client: the service, not the application, owns the user's archive. */
-public final class MainActivity extends Activity {
+public final class MainActivity extends ComponentActivity {
     private static final String HOME = BuildConfig.STUDIO_ORIGIN + "/";
     private static final int PICK_FILE = 101;
     private static final int SAVE_FILE = 102;
@@ -68,6 +69,17 @@ public final class MainActivity extends Activity {
         web = new WebView(this);
         root.addView(web, new LinearLayout.LayoutParams(-1, 0, 1));
         setContentView(root);
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override public void handleOnBackPressed() {
+                if (web != null && web.canGoBack()) {
+                    web.goBack();
+                } else {
+                    setEnabled(false);
+                    try { getOnBackPressedDispatcher().onBackPressed(); }
+                    finally { setEnabled(true); }
+                }
+            }
+        });
         if (android.os.Build.VERSION.SDK_INT >= 35) {
             root.setOnApplyWindowInsetsListener((view, insets) -> {
                 android.graphics.Insets bars = insets.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout());
@@ -412,11 +424,6 @@ public final class MainActivity extends Activity {
                 runOnUiThread(() -> message("Download non riuscito. Riprova dalla pagina."));
             } finally { if (connection != null) connection.disconnect(); }
         }, "studio-download").start();
-    }
-
-    @Override public void onBackPressed() {
-        if (web.canGoBack()) web.goBack();
-        else super.onBackPressed();
     }
 
     @Override protected void onDestroy() {
