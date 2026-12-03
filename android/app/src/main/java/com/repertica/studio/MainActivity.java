@@ -56,9 +56,23 @@ public final class MainActivity extends ComponentActivity {
     private BlobDownloadBridge blobBridge;
     private AlertDialog exitDialog;
 
+    // Kept only in memory across configuration changes, not across process death.
+    private static final class PendingSave {
+        final String download;
+        final File blob;
+        PendingSave(String download, File blob) { this.download = download; this.blob = blob; }
+    }
+
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         cleanCaptures();
+        Object retained = getLastCustomNonConfigurationInstance();
+        if (retained instanceof PendingSave) {
+            PendingSave save = (PendingSave) retained;
+            pendingDownload = save.download;
+            pendingBlob = save.blob;
+            blobPickerPending = pendingBlob != null;
+        }
         cleanOldDownloads();
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -191,6 +205,10 @@ public final class MainActivity extends ComponentActivity {
             catch (ActivityNotFoundException e) { pendingDownload = null; message("Nessuna app disponibile per salvare il file."); }
         });
         if (state == null || web.restoreState(state) == null) web.loadUrl(HOME);
+    }
+
+    @Override public Object onRetainCustomNonConfigurationInstance() {
+        return new PendingSave(pendingDownload, pendingBlob);
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
@@ -444,7 +462,7 @@ public final class MainActivity extends ComponentActivity {
         if (fileCallback != null) { fileCallback.onReceiveValue(null); fileCallback = null; }
         if (blobBridge != null) blobBridge.invalidate();
         if (web != null) { web.removeJavascriptInterface("ReperticaDownload"); web.stopLoading(); web.destroy(); }
-        discardPendingBlob();
+        if (!isChangingConfigurations()) discardPendingBlob();
         cleanCaptures();
         super.onDestroy();
     }
@@ -455,7 +473,7 @@ public final class MainActivity extends ComponentActivity {
     private void cleanOldDownloads() {
         long cutoff = System.currentTimeMillis() - 24L * 60 * 60 * 1000;
         File[] files = getCacheDir().listFiles((dir, name) -> name.startsWith("studio-download-") && name.endsWith(".tmp"));
-        if (files != null) for (File file : files) if (file.lastModified() < cutoff) file.delete();
+        if (files != null) for (File file : files) if (!file.equals(pendingBlob) && file.lastModified() < cutoff) file.delete();
     }
     private void message(String text) { Toast.makeText(this, text, Toast.LENGTH_LONG).show(); }
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
