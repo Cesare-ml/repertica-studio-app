@@ -24,6 +24,30 @@ jobs:
           ./gradlew assembleDebug testDebugUnitTest
       - name: Test WebView export handler
         run: node --test android/tests/blob-download.test.mjs
+      - name: Verify unsigned and incomplete signing configuration
+        working-directory: android
+        run: |
+          if REPERTICA_UPLOAD_STORE_FILE="$RUNNER_TEMP/nonexistent.jks" ./gradlew --no-daemon --no-configuration-cache help > "$RUNNER_TEMP/partial-signing.log" 2>&1; then
+            echo 'A partial signing configuration must fail' >&2
+            exit 1
+          fi
+          grep -q 'requires all four REPERTICA_UPLOAD_' "$RUNNER_TEMP/partial-signing.log"
+          ./gradlew --no-daemon --no-configuration-cache bundleRelease
+          jarsigner -verify app/build/outputs/bundle/release/app-release.aab | grep -q 'jar is unsigned'
+      - name: Verify Play upload signing with a synthetic key
+        working-directory: android
+        env:
+          REPERTICA_UPLOAD_STORE_FILE: ${{ runner.temp }}/synthetic-upload-only.jks
+          REPERTICA_UPLOAD_STORE_PASSWORD: fixture-password-not-for-release
+          REPERTICA_UPLOAD_KEY_ALIAS: fixture
+          REPERTICA_UPLOAD_KEY_PASSWORD: fixture-password-not-for-release
+        run: |
+          keytool -genkeypair -keystore "$REPERTICA_UPLOAD_STORE_FILE" -storetype PKCS12 \
+            -storepass:env REPERTICA_UPLOAD_STORE_PASSWORD -keypass:env REPERTICA_UPLOAD_KEY_PASSWORD \
+            -alias "$REPERTICA_UPLOAD_KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 1 \
+            -dname 'CN=Synthetic test only' -noprompt
+          ./gradlew --no-daemon --no-configuration-cache bundleRelease
+          jarsigner -verify app/build/outputs/bundle/release/app-release.aab | grep -q 'jar verified'
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:

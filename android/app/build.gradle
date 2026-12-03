@@ -4,6 +4,20 @@ plugins { id 'com.android.application' }
 def stageCaPath = providers.gradleProperty('studioStagingCaFile').orNull
 def stageEnabled = stageCaPath != null
 def generatedStageRes = layout.buildDirectory.dir('generated/studioStagingRes')
+// Optional Play upload signing: never store the keystore or credentials here.
+def uploadNames = ['REPERTICA_UPLOAD_STORE_FILE', 'REPERTICA_UPLOAD_STORE_PASSWORD',
+                   'REPERTICA_UPLOAD_KEY_ALIAS', 'REPERTICA_UPLOAD_KEY_PASSWORD']
+def uploadValues = uploadNames.collectEntries { name -> [(name): providers.environmentVariable(name).orNull] }
+def uploadConfigured = uploadValues.values().every { value -> value != null && !value.isEmpty() }
+if (uploadValues.values().any { value -> value != null } && !uploadConfigured) {
+    throw new GradleException('Play upload signing requires all four REPERTICA_UPLOAD_* environment variables.')
+}
+if (uploadConfigured) {
+    def uploadStore = new File(uploadValues['REPERTICA_UPLOAD_STORE_FILE'])
+    if (!uploadStore.isAbsolute() || !uploadStore.isFile()) {
+        throw new GradleException('REPERTICA_UPLOAD_STORE_FILE must identify an existing absolute file.')
+    }
+}
 if (stageEnabled) {
     def candidate = new File(stageCaPath)
     if (!candidate.isAbsolute() || !candidate.isFile() || candidate.length() > 65536) {
@@ -44,6 +58,17 @@ android {
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
         buildConfigField 'String', 'STUDIO_ORIGIN', '"https://studio.repertica.com"'
         buildConfigField 'boolean', 'STUDIO_STAGING', 'false'
+    }
+    if (uploadConfigured) {
+        signingConfigs {
+            playUpload {
+                storeFile file(uploadValues['REPERTICA_UPLOAD_STORE_FILE'])
+                storePassword uploadValues['REPERTICA_UPLOAD_STORE_PASSWORD']
+                keyAlias uploadValues['REPERTICA_UPLOAD_KEY_ALIAS']
+                keyPassword uploadValues['REPERTICA_UPLOAD_KEY_PASSWORD']
+            }
+        }
+        buildTypes.release.signingConfig = signingConfigs.playUpload
     }
     if (stageEnabled) {
         buildTypes.debug {
